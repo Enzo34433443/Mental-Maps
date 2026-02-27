@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">  
+<head>  
+  <meta charset="utf-8" />  
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />  
+  <title>Teia Galáctica 3.7</title>  
+  <style>  
+    :root{ --bg:#020617; --accent:#60a5fa; --text:#f1f5f9; --card:#0f172a; }  
+    *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; outline: none; touch-action: none; user-select: none; }  
+    html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-family: 'Inter', sans-serif; overflow: hidden; }  
+    #app{ position:fixed; inset:0; overflow:hidden; }  
+    #scene{ position:absolute; inset:0; transform-origin: 0 0; }  
+    .node{ position:absolute; border-radius: 50%; display: flex; align-items: center; justify-content:center; transform: translate(-50%,-50%); z-index: 10; backdrop-filter: blur(4px); box-shadow: 0 4px 20px rgba(0,0,0,0.5); border: 2px solid rgba(255,255,255,0.15); transition: background-color 0.5s; }  
+    .node.selected{ border: 3px solid white !important; box-shadow: 0 0 30px rgba(96, 165, 250, 0.4); z-index: 25; }  
+    .node.dragging { z-index: 1000 !important; opacity: 0.9; border: 2px dashed #fff; transform: translate(-50%, -50%) scale(1.05); transition: none !important; }
+    .node .name { font-weight: 800; text-align: center; pointer-events: none; color: white; text-shadow: 0 2px 5px rgba(0,0,0,0.8); width: 92%; white-space: nowrap; overflow: hidden; display: block; }
+    #create-trigger { position: fixed; width: 65px; height: 65px; background: #16a34a; color: white; border-radius: 50%; display: none; align-items: center; justify-content: center; font-size: 35px; font-weight: bold; z-index: 3000; box-shadow: 0 0 25px rgba(22, 163, 74, 0.4); border: 3px solid white; transform: translate(-50%, -50%); pointer-events: all; }
+    .top-bar { position: fixed; top: env(safe-area-inset-top, 20px); left: 15px; display: flex; gap: 10px; z-index: 500; }
+    .top-btn { padding: 12px 18px; border-radius: 14px; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(255,255,255,0.1); color: white; font-size: 13px; font-weight: bold; backdrop-filter: blur(15px); }
+    .sheet{ position:fixed; left:0; right:0; bottom:0; transform:translateY(110%); transition:0.4s cubic-bezier(0.1, 0.9, 0.2, 1); z-index:1000; padding:15px; padding-bottom: env(safe-area-inset-bottom, 20px); pointer-events: none; }  
+    .sheet.open{ transform:translateY(0); }
+    .card{ background:var(--card); border-radius:32px; padding:24px; border:1px solid rgba(255,255,255,0.1); max-width: 500px; margin: 0 auto; pointer-events: all; box-shadow: 0 -15px 50px rgba(0,0,0,0.8); }
+    .btn { border: none; background: #1e293b; color: #fff; border-radius: 18px; padding: 16px; font-weight: 700; cursor: pointer; width: 100%; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; }  
+    .btn.primary{ background: var(--accent); color: #020617; }
+    .btn.view { background: #3b82f6; margin-bottom: 15px; font-size: 16px; padding: 18px; }
+    .btn.mute-btn { width: 60px; background: #334155; font-size: 20px; }
+    .control-group { margin: 18px 0; }
+    .control-group label { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 11px; color: #94a3b8; text-transform: uppercase; font-weight: 800; }
+    input[type=range] { width: 100%; height: 10px; accent-color: var(--accent); background: #1e293b; border-radius: 10px; -webkit-appearance: none; }
+    .overlay-panel { position: fixed; inset: 0; background: var(--bg); z-index: 2000; display: none; flex-direction: column; padding: 30px; padding-top: 80px; }
+    .overlay-panel.show { display: flex; }
+    .close-btn { position: absolute; top: 20px; right: 20px; padding: 12px 24px; background: #ef4444; border-radius: 14px; border: none; color: white; font-weight: bold; }
+    input.modern, textarea.modern { width:100%; background:#0f172a; border:2px solid #1e293b; color:white; padding:20px; border-radius:22px; margin-bottom:15px; font-size: 18px; font-family: inherit; }
+  </style>  
+</head>  
+<body>  
+  <div id="app">  
+    <div id="create-trigger" onclick="confirmCreation(event)">+</div>
+    <div class="top-bar"><button class="top-btn" onclick="resetCamera()">🎯 Centro</button><button class="top-btn" id="pause-btn" onclick="togglePause()">⏸️</button></div>
+    <div id="scene"><svg id="edges" style="position:absolute; inset:0; pointer-events:none; width: 100000px; height: 100000px; left: -50000px; top: -50000px;"></svg><div id="nodes"></div></div>  
+    <div class="sheet" id="sheet">  
+      <div class="card">  
+        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+            <button class="btn view" onclick="openReader()" style="flex:1">📖 LER CONTEÚDO</button>
+            <button class="btn mute-btn" id="mute-trigger" onclick="toggleHeat()">🔔</button>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px;">
+            <button class="btn primary" onclick="addChild()">🪄 RAMIFICAR</button>
+            <button class="btn" onclick="toggleDir()">🔄 SENTIDO</button>
+        </div>
+        <div class="control-group"><label>TAMANHO <span id="vSc">1.0</span>x</label><input type="range" id="rSc" min="0.3" max="15.0" step="0.1"></div>
+        <div class="control-group"><label>VELOCIDADE <span id="vSp">0.10</span></label><input type="range" id="rSp" min="0" max="2.0" step="0.01"></div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px;"><button class="btn" onclick="openEditor()">✏️ ED.</button><button class="btn" style="color:#f87171" onclick="delNode()">🗑️</button><button class="btn" onclick="closeSheet()">SAIR</button></div>
+      </div>  
+    </div>
+    <div id="reader" class="overlay-panel"><button class="close-btn" onclick="closeReader()">FECHAR</button><div style="max-width:650px; margin:0 auto; width:100%;"><h1 id="rt"></h1><div id="rd" style="line-height:1.6; font-size:1.1rem; white-space: pre-wrap;"></div></div></div>
+    <div id="editor" class="overlay-panel"><button class="close-btn" style="background:#475569" onclick="closeEditor()">CANCELAR</button><div style="max-width:650px; margin:0 auto; width:100%;"><h2>Editar Tópico</h2><input id="et" class="modern" placeholder="Título..."><textarea id="ed" class="modern" style="height:300px" placeholder="Descrição..."></textarea><button class="btn primary" style="padding:25px" onclick="saveData()">💾 SALVAR</button></div></div>
+  </div>
+
+<script>
+  let state = JSON.parse(localStorage.getItem("teia_final")) || { nodes: {}, view: {x: window.innerWidth/2, y: window.innerHeight/2, z: 1} };
+  
+  function migrate() {
+    Object.values(state.nodes).forEach(n => {
+        if (n.lastRead === undefined) n.lastRead = Date.now();
+        if (n.heatEnabled === undefined) n.heatEnabled = true;
+    });
+  }
+  migrate();
+
+  let selectedId = null, draggingId = null, lastP = [], initialDist = 0, initialZoom = 1;
+  let longPressTimer = null, startPos = {x:0, y:0}, pendingCoords = {x:0, y:0}, globalPaused = false;
+  let touchStartTime = 0, canMoveNode = false;
+
+  const app = document.getElementById('app');
+  const trigger = document.getElementById('create-trigger');
+
+  function pushUIState() { window.history.pushState({ uiOpen: true }, ""); }
+  window.onpopstate = () => closeAllUI();
+  function closeAllUI() {
+    document.getElementById("sheet").classList.remove("open");
+    document.getElementById("reader").classList.remove("show");
+    document.getElementById("editor").classList.remove("show");
+    trigger.style.display = "none";
+    selectedId = null; buildUI();
+  }
+
+  app.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.card') || e.target.closest('.top-bar') || e.target.closest('.overlay-panel') || e.target === trigger) return;
+    lastP.push(e); startPos = {x: e.clientX, y: e.clientY}; touchStartTime = Date.now();
+    if (lastP.length === 2) { initialDist = Math.hypot(lastP[0].clientX - lastP[1].clientX, lastP[0].clientY - lastP[1].clientY); initialZoom = state.view.z; return; }
+    const nodeEl = e.target.closest('.node');
+    if(nodeEl) { draggingId = nodeEl.id.replace('dom-', ''); setTimeout(() => { if(draggingId) canMoveNode = true; }, 200); }
+    else { longPressTimer = setTimeout(() => { if (lastP.length === 1 && !draggingId) { pendingCoords = { x: e.clientX, y: e.clientY }; trigger.style.left = (e.clientX + 100) + "px"; trigger.style.top = e.clientY + "px"; trigger.style.display = "flex"; } }, 700); }
+  });
+
+  app.addEventListener('pointermove', (e) => {
+    const index = lastP.findIndex(p => p.pointerId === e.pointerId); if(index !== -1) lastP[index] = e;
+    if(lastP.length === 2) {
+        const currentDist = Math.hypot(lastP[0].clientX - lastP[1].clientX, lastP[0].clientY - lastP[1].clientY);
+        if (initialDist > 0) { 
+            const newZoom = initialZoom * (currentDist / initialDist);
+            const midX = (lastP[0].clientX + lastP[1].clientX) / 2, midY = (lastP[0].clientY + lastP[1].clientY) / 2;
+            state.view.x = midX - (midX - state.view.x) * (newZoom / state.view.z);
+            state.view.y = midY - (midY - state.view.y) * (newZoom / state.view.z);
+            state.view.z = newZoom;
+        }
+        return;
+    }
+    if (Math.hypot(e.clientX - startPos.x, e.clientY - startPos.y) > 10) clearTimeout(longPressTimer);
+    if(draggingId && canMoveNode) {
+        const n = state.nodes[draggingId]; n.x = (e.clientX - state.view.x) / state.view.z; n.y = (e.clientY - state.view.y) / state.view.z;
+        if(n.parentId && state.nodes[n.parentId]) { let p = state.nodes[n.parentId]; n.dist = Math.sqrt((n.x - p.x)**2 + (n.y - p.y)**2); n.angle = Math.atan2(n.y - p.y, n.x - p.x); }
+    } else if(lastP.length === 1 && !draggingId) { state.view.x += e.movementX; state.view.y += e.movementY; }
+  });
+
+  app.addEventListener('pointerup', (e) => {
+    const nodeEl = e.target.closest('.node');
+    if(nodeEl && (Date.now() - touchStartTime) < 200) selectNode(nodeEl.id.replace('dom-', ''));
+    clearTimeout(longPressTimer); lastP = lastP.filter(p => p.pointerId !== e.pointerId); draggingId = null; canMoveNode = false;
+  });
+
+  function confirmCreation(e) {
+    let id = "n" + Date.now(); 
+    state.nodes[id] = { id, title: "Tópico", desc: "", x: (pendingCoords.x - state.view.x)/state.view.z, y: (pendingCoords.y - state.view.y)/state.view.z, parentId: null, speed: 0, dist: 0, angle: 0, scale: 1.2, lastRead: Date.now(), heatEnabled: true }; 
+    trigger.style.display = "none"; save(); buildUI(); selectNode(id); openEditor(); 
+  }
+
+  function save() { localStorage.setItem("teia_final", JSON.stringify(state)); }
+  function togglePause() { globalPaused = !globalPaused; document.getElementById("pause-btn").innerText = globalPaused ? "▶️" : "⏸️"; }
+  function resetCamera() { state.view = {x: window.innerWidth/2, y: window.innerHeight/2, z: 1}; save(); }
+  
+  function selectNode(id) { 
+    if(!selectedId) pushUIState();
+    selectedId = id; const n = state.nodes[id];
+    document.getElementById("vSc").innerText = (n.scale || 1.0).toFixed(1);
+    document.getElementById("vSp").innerText = (n.speed || 0).toFixed(2);
+    document.getElementById("rSc").value = n.scale || 1.0;
+    document.getElementById("rSp").value = n.speed || 0;
+    document.getElementById("mute-trigger").innerText = n.heatEnabled ? "🔔" : "🔕";
+    document.getElementById("sheet").classList.add("open");
+    buildUI();
+  }
+
+  function updateNodeVis(id) {
+    const n = state.nodes[id]; const dom = document.getElementById("dom-" + n.id); if(!dom) return;
+    const level = getHierarchy(n.id); const size = Math.max(100 - (level * 10), 55) * (n.scale || 1.0);
+    dom.style.width = size + "px"; dom.style.height = size + "px";
+    
+    let finalColor;
+    if (n.heatEnabled) {
+        const msPerDay = 86400000;
+        const days = (Date.now() - n.lastRead) / msPerDay;
+        
+        if (days < 1) {
+            // Se leu hoje: Azul padrão
+            finalColor = `hsl(215, 60%, ${40 + (level * 10)}%)`;
+        } else {
+            // Atrasado: Vai direto para o Vermelho (0) e escurece conforme os dias passam
+            // Escurece de 40% até 10% de brilho em 10 dias
+            const light = Math.max(10, 40 - (days * 3));
+            finalColor = `hsl(0, 85%, ${light}%)`;
+        }
+    } else {
+        // Desativado: Azul Padrão
+        finalColor = `hsl(215, 60%, ${40 + (level * 10)}%)`;
+    }
+
+    dom.style.backgroundColor = finalColor;
+    const nameEl = dom.querySelector('.name'); nameEl.innerText = n.title;
+    nameEl.style.fontSize = Math.min((size * 1.7) / Math.max(n.title.length, 5), size * 0.28) + "px"; 
+  }
+
+  function buildUI() {
+    const nodesEl = document.getElementById("nodes"); nodesEl.innerHTML = "";
+    Object.values(state.nodes).forEach(n => {
+      const div = document.createElement("div"); div.id = "dom-" + n.id;
+      div.className = `node ${selectedId === n.id ? 'selected' : ''}`;
+      div.innerHTML = `<div class="name"></div>`;
+      nodesEl.appendChild(div); updateNodeVis(n.id);
+    });
+  }
+
+  function tick() {
+    const edgesEl = document.getElementById("edges"); edgesEl.innerHTML = "";
+    Object.values(state.nodes).forEach(n => {
+        if(n.parentId && state.nodes[n.parentId]) {
+            let p = state.nodes[n.parentId];
+            if(draggingId !== n.id && !globalPaused) { n.angle += (n.reverse ? -n.speed : n.speed) * 0.015; n.x = p.x + Math.cos(n.angle) * n.dist; n.y = p.y + Math.sin(n.angle) * n.dist; }
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", n.x + 50000); line.setAttribute("y1", n.y + 50000);
+            line.setAttribute("x2", p.x + 50000); line.setAttribute("y2", p.y + 50000);
+            line.setAttribute("stroke", `rgba(255, 255, 255, 0.1)`); line.setAttribute("stroke-width", 1.5 * state.view.z);
+            edgesEl.appendChild(line);
+        }
+        const dom = document.getElementById("dom-" + n.id); if(dom) { dom.style.left = n.x + "px"; dom.style.top = n.y + "px"; updateNodeVis(n.id); }
+    });
+    document.getElementById("scene").style.transform = `translate(${state.view.x}px, ${state.view.y}px) scale(${state.view.z})`;
+    requestAnimationFrame(tick);
+  }
+
+  function openReader() { const n = state.nodes[selectedId]; n.lastRead = Date.now(); save(); pushUIState(); document.getElementById("rt").innerText = n.title; document.getElementById("rd").innerText = n.desc; document.getElementById("reader").classList.add("show"); }
+  function toggleHeat() { const n = state.nodes[selectedId]; n.heatEnabled = !n.heatEnabled; document.getElementById("mute-trigger").innerText = n.heatEnabled ? "🔔" : "🔕"; save(); }
+  function closeReader() { window.history.back(); }
+  function openEditor() { pushUIState(); document.getElementById("et").value = state.nodes[selectedId].title; document.getElementById("ed").value = state.nodes[selectedId].desc; document.getElementById("editor").classList.add("show"); }
+  function closeEditor() { window.history.back(); }
+  function saveData() { state.nodes[selectedId].title = document.getElementById("et").value; state.nodes[selectedId].desc = document.getElementById("ed").value; save(); buildUI(); window.history.back(); }
+  function delNode() { if(confirm("Apagar?")) { delete state.nodes[selectedId]; save(); buildUI(); window.history.back(); } }
+  function closeSheet() { window.history.back(); }
+  function toggleDir() { state.nodes[selectedId].reverse = !state.nodes[selectedId].reverse; save(); }
+  function addChild() { let id = "n" + Date.now(), p = state.nodes[selectedId]; state.nodes[id] = { id, title: "Novo", desc: "", x: p.x + 150, y: p.y, parentId: selectedId, speed: 0.2, dist: 180, angle: Math.random()*6, scale: (p.scale || 1.0) * 0.8, lastRead: Date.now(), heatEnabled: true }; save(); buildUI(); selectNode(id); openEditor(); }
+  function getHierarchy(id) { let l = 0, c = state.nodes[id]; while(c && c.parentId) { l++; c = state.nodes[c.parentId]; } return l; }
+
+  document.getElementById("rSc").oninput = (ev) => { if(selectedId){ state.nodes[selectedId].scale = parseFloat(ev.target.value); document.getElementById("vSc").innerText = state.nodes[selectedId].scale.toFixed(1); } };
+  document.getElementById("rSp").oninput = (ev) => { if(selectedId){ state.nodes[selectedId].speed = parseFloat(ev.target.value); document.getElementById("vSp").innerText = state.nodes[selectedId].speed.toFixed(2); } };
+
+  buildUI(); tick();
+</script>
+</body>
+</html>
